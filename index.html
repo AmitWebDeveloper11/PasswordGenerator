@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>⚡ Password Generator & Cheaker ⚡</title>
+  <link rel="icon" type="image/x-icon" href="image/favicon.ico">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <h1 class="title">⚡Pass Generator & Cheaker ⚡</h1>
+  <div class="container">
+    <div class="output" id="password">Click Generate</div>
+
+    <label for="length">Password Length: <span id="lengthValue" class="length-display">12</span></label>
+    <input type="range" id="length" min="8" max="64" value="12">
+
+    <div class="options">
+      <label><input type="checkbox" id="uppercase" checked> Include Uppercase (A-Z)</label>
+      <label><input type="checkbox" id="numbers" checked> Include Numbers (0-9)</label>
+      <label><input type="checkbox" id="symbols" checked> Include Symbols (!@#$%)</label>
+    </div>
+
+    <button onclick="generatePassword()">✨ Generate Password ✨</button>
+    <button class="copy" onclick="copyPassword()">📋 Copy to Clipboard</button>
+
+    <div class="checker">
+      <h2>Check Your Password</h2>
+      <div class="password-container">
+        <input type="password" id="customPassword" placeholder="Enter your password to check">
+        <i class="fas fa-eye eye-icon" id="togglePassword"></i>
+      </div>
+      <button onclick="checkPassword()">🔍 Check Strength</button>
+    </div>
+
+    <div class="strength-meter">
+      <div class="strength-bar" id="bar1"></div>
+      <div class="strength-bar" id="bar2"></div>
+      <div class="strength-bar" id="bar3"></div>
+    </div>
+    <div class="strength-text" id="strength">Password Strength: N/A</div>
+    <div class="strength-text" id="crackTime">Estimated Crack Time: N/A</div>
+    <div class="strength-text" id="hackChance">Hack Chance: N/A</div>
+  </div>
+
+  <footer>Designed by Amit Pandey</footer>
+
+  <script>
+    const passwordBox = document.getElementById("password");
+    const lengthSlider = document.getElementById("length");
+    const lengthValue = document.getElementById("lengthValue");
+    const strengthText = document.getElementById("strength");
+    const crackTimeText = document.getElementById("crackTime");
+    const hackChanceText = document.getElementById("hackChance");
+    const customPassword = document.getElementById("customPassword");
+    const togglePassword = document.getElementById("togglePassword");
+    const bars = [document.getElementById("bar1"), document.getElementById("bar2"), document.getElementById("bar3")];
+
+    const upperCase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const lowerCase = "abcdefghijklmnopqrstuvwxyz";
+    const numbers = "0123456789";
+    const symbols = "!@#$%^&*()_-+=<>?/{}[]~";
+
+    // Toggle password visibility
+    togglePassword.addEventListener("click", () => {
+      const type = customPassword.type === "password" ? "text" : "password";
+      customPassword.type = type;
+      togglePassword.classList.toggle("fa-eye");
+      togglePassword.classList.toggle("fa-eye-slash");
+    });
+
+    lengthSlider.addEventListener("input", () => {
+      lengthValue.textContent = lengthSlider.value;
+      generatePassword();
+    });
+
+    document.getElementById("uppercase").addEventListener("change", generatePassword);
+    document.getElementById("numbers").addEventListener("change", generatePassword);
+    document.getElementById("symbols").addEventListener("change", generatePassword);
+
+    function generatePassword() {
+      let characters = lowerCase;
+      if (document.getElementById("uppercase").checked) characters += upperCase;
+      if (document.getElementById("numbers").checked) characters += numbers;
+      if (document.getElementById("symbols").checked) characters += symbols;
+
+      const poolSize = characters.length;
+      if (poolSize === lowerCase.length) {
+        passwordBox.textContent = "Select at least one character type";
+        resetStrength();
+        return;
+      }
+
+      const length = parseInt(lengthSlider.value);
+      const array = new Uint32Array(length);
+      crypto.getRandomValues(array);
+      let password = "";
+
+      for (let i = 0; i < length; i++) {
+        password += characters[array[i] % poolSize];
+      }
+
+      const ensureChar = (chars) => chars[Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] % chars.length)];
+      if (document.getElementById("uppercase").checked) password = replaceAt(password, ensureChar(upperCase));
+      if (document.getElementById("numbers").checked) password = replaceAt(password, ensureChar(numbers));
+      if (document.getElementById("symbols").checked) password = replaceAt(password, ensureChar(symbols));
+
+      password = shuffle(password);
+      passwordBox.textContent = password;
+      updateStrengthIndicator(length, poolSize, true);
+    }
+
+    function checkPassword() {
+      const pass = customPassword.value.trim();
+      if (!pass) {
+        alert("⚠️ Enter a password to check!");
+        return;
+      }
+      const length = pass.length;
+
+      const hasLower = /[a-z]/.test(pass);
+      const hasUpper = /[A-Z]/.test(pass);
+      const hasNumber = /\d/.test(pass);
+      const hasSymbol = /[^a-zA-Z\d]/.test(pass);
+
+      let poolSize = 0;
+      if (hasLower) poolSize += 26;
+      if (hasUpper) poolSize += 26;
+      if (hasNumber) poolSize += 10;
+      if (hasSymbol) poolSize += 33;
+
+      if (poolSize === 0) {
+        resetStrength();
+        return;
+      }
+
+      passwordBox.textContent = "Your Password (hidden for security)";
+      updateStrengthIndicator(length, poolSize, false);
+    }
+
+    function replaceAt(str, char) {
+      const pos = Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] % str.length);
+      return str.slice(0, pos) + char + str.slice(pos + 1);
+    }
+
+    function shuffle(str) {
+      return str.split("").sort(() => Math.random() - 0.5).join("");
+    }
+
+    function updateStrengthIndicator(length, poolSize, isGenerated = false) {
+      const entropy = length * Math.log2(poolSize);
+      let strength = "Very Weak";
+      let strengthClass = "strength-very-weak";
+      let activeBars = 1;
+
+      if (entropy > 128) {
+        strength = "Very Strong";
+        strengthClass = "strength-very-strong";
+        activeBars = 3;
+      } else if (entropy > 80) {
+        strength = "Strong";
+        strengthClass = "strength-strong";
+        activeBars = 3;
+      } else if (entropy > 60) {
+        strength = "Medium";
+        strengthClass = "strength-medium";
+        activeBars = 2;
+      } else if (entropy > 40) {
+        strength = "Weak";
+        strengthClass = "strength-weak";
+        activeBars = 1;
+      } else {
+        strength = "Very Weak";
+        strengthClass = "strength-very-weak";
+        activeBars = 1;
+      }
+
+      strengthText.textContent = `Password Strength: ${strength}`;
+      strengthText.className = "strength-text " + strengthClass;
+
+      bars.forEach((bar, i) => bar.classList.toggle("active", i < activeBars));
+
+      const guesses = Math.pow(2, entropy) / 2;
+      const guessRate = 1e12;
+      let seconds = guesses / guessRate;
+
+      let timeStr = "Instantly";
+      if (seconds > 0) {
+        if (seconds < 60) timeStr = Math.ceil(seconds) + " seconds";
+        else if (seconds < 3600) timeStr = Math.ceil(seconds / 60) + " minutes";
+        else if (seconds < 86400) timeStr = Math.ceil(seconds / 3600) + " hours";
+        else if (seconds < 2592000) timeStr = Math.ceil(seconds / 86400) + " days";
+        else if (seconds < 31536000) timeStr = Math.ceil(seconds / 2592000) + " months";
+        else timeStr = Math.ceil(seconds / 31536000) + " years";
+      }
+      crackTimeText.textContent = `Estimated Crack Time: ${timeStr}`;
+      crackTimeText.className = "strength-text " + strengthClass;
+
+      let days = seconds / 86400;
+      let chance = 95;
+      if (days > 1) chance = 70;
+      if (days > 30) chance = 50;
+      if (days > 365) chance = 30;
+      if (days > 365 * 10) chance = 20;
+      if (days > 365 * 100) chance = 5;
+      if (days > 365 * 1000) chance = 1;
+
+      hackChanceText.textContent = `Estimated Hack Chance: ${chance}% (in a breach scenario)`;
+      hackChanceText.className = "strength-text " + strengthClass;
+    }
+
+    function resetStrength() {
+      strengthText.textContent = "Password Strength: N/A";
+      strengthText.className = "strength-text";
+      crackTimeText.textContent = "Estimated Crack Time: N/A";
+      crackTimeText.className = "strength-text";
+      hackChanceText.textContent = "Hack Chance: N/A";
+      hackChanceText.className = "strength-text";
+      bars.forEach(bar => bar.classList.remove("active"));
+    }
+
+    async function copyPassword() {
+      if (passwordBox.textContent === "Click Generate" || passwordBox.textContent === "Select at least one character type" || passwordBox.textContent === "Your Password (hidden for security)") {
+        alert("⚠️ Generate a password first!");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(passwordBox.textContent);
+        alert("✅ Password Copied to Clipboard!");
+      } catch {
+        alert("❌ Failed to copy password!");
+      }
+    }
+
+    // Particle Background Animation
+    const canvas = document.getElementById('bgCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    });
+
+    const particlesArray = [];
+    const numberOfParticles = 100;
+
+    class Particle {
+      constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.size = Math.random() * 3 + 1;
+        this.speedX = Math.random() * 1 - 0.5;
+        this.speedY = Math.random() * 1 - 0.5;
+        this.color = `hsl(${Math.random() * 360}, 50%, 50%)`;
+      }
+
+      update() {
+        this.x += this.speedX;
+        this.y += this.speedY;
+        if (this.size > 0.2) this.size -= 0.01;
+        if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
+        if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
+      }
+
+      draw() {
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function init() {
+      for (let i = 0; i < numberOfParticles; i++) {
+        particlesArray.push(new Particle());
+      }
+    }
+
+    function animate() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < particlesArray.length; i++) {
+        particlesArray[i].update();
+        particlesArray[i].draw();
+        if (particlesArray[i].size <= 0.2) {
+          particlesArray.splice(i, 1);
+          particlesArray.push(new Particle());
+          i--;
+        }
+      }
+      requestAnimationFrame(animate);
+    }
+
+    init();
+    animate();
+    generatePassword();
+  </script>
+</body>
+</html>
